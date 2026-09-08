@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   ArrowDownAZ,
@@ -41,7 +41,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { useMusicStore } from '../store/useMusicStore';
 import { useSettingsStore } from '../store/useSettingsStore';
 import { Playlist, Track } from '../types/music';
-import { RootStackParamList } from '../types/navigation';
+import { RootStackParamList, RootTabParamList } from '../types/navigation';
 import { MusicListItem } from '../components/MusicListItem';
 import { PlaylistFormModal } from '../components/PlaylistFormModal';
 import { TrackArtwork } from '../components/TrackArtwork';
@@ -52,6 +52,7 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useFolderGroups } from '../hooks/useFolderGroups';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
+type LibraryRouteProp = RouteProp<RootTabParamList, 'Library'>;
 type LibraryTab = 'tracks' | 'artists' | 'albums' | 'folders' | 'playlists' | 'favorites';
 type SortOption = 'title' | 'artist' | 'recent';
 
@@ -218,10 +219,23 @@ function sortTracks(list: Track[], sortBy: SortOption): Track[] {
 export const LibraryScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NavigationProp>();
+  const route = useRoute<LibraryRouteProp>();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [activeTab, setActiveTab] = useState<LibraryTab>('tracks');
   const [searchQuery, setSearchQuery] = useState('');
+  const searchInputRef = useRef<TextInput>(null);
+
+  // Lets Home's search shortcut jump straight into a focused search field
+  // here instead of just switching tabs and leaving the user to tap the
+  // search bar themselves. A token (not a boolean) so tapping that shortcut
+  // twice in a row still re-triggers this even though the "intent" value
+  // is the same both times.
+  useEffect(() => {
+    if (route.params?.focusSearchToken) {
+      searchInputRef.current?.focus();
+    }
+  }, [route.params?.focusSearchToken]);
   // Starts from the persisted Settings > Bibliothèque default, but stays
   // freely changeable per-session from the sort chips below.
   const defaultSort = useSettingsStore((s) => s.defaultSort);
@@ -749,6 +763,7 @@ export const LibraryScreen: React.FC = () => {
       <View style={styles.searchBar}>
         <Search size={18} color={colors.textMuted} />
         <TextInput
+          ref={searchInputRef}
           style={styles.searchInput}
           placeholder="Rechercher titre, artiste, album, playlist..."
           placeholderTextColor={colors.textMuted}

@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
+  Modal,
   StyleSheet,
   Text,
   TouchableOpacity,
+  TouchableWithoutFeedback,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,12 +16,16 @@ import {
   ChevronLeft,
   ChevronUp,
   MoreVertical,
+  Pencil,
   Play,
   Shuffle,
+  Trash2,
+  X,
 } from 'lucide-react-native';
 import { borderRadius, ColorTokens, shadows, typography } from '../theme';
 import { useTheme } from '../theme/ThemeContext';
 import { useMusicStore } from '../store/useMusicStore';
+import { useToastStore } from '../store/useToastStore';
 import { RootStackParamList } from '../types/navigation';
 import { Track } from '../types/music';
 import { MusicListItem } from '../components/MusicListItem';
@@ -27,8 +33,107 @@ import { PlaylistFormModal } from '../components/PlaylistFormModal';
 import { TrackArtwork } from '../components/TrackArtwork';
 import { TrackOptionsModal } from '../components/TrackOptionsModal';
 import { EmptyState } from '../components/states/EmptyState';
+import { useHoldRepeat } from '../hooks/useHoldRepeat';
 
 type PlaylistDetailRouteProp = RouteProp<RootStackParamList, 'PlaylistDetail'>;
+
+/** Re-reads the playlist fresh from the store by id every call, rather than
+ * closing over a render's `index` — needed so useHoldRepeat's repeated
+ * calls (see below) each move one more step instead of repeating the same
+ * stale position. */
+function moveTrackByOne(playlistId: string, trackId: string, direction: 'up' | 'down') {
+  const state = useMusicStore.getState();
+  const playlist = state.playlists.find((p) => p.id === playlistId);
+  if (!playlist) {
+    return;
+  }
+  const idx = playlist.trackIds.indexOf(trackId);
+  if (idx < 0) {
+    return;
+  }
+  const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+  if (targetIdx < 0 || targetIdx >= playlist.trackIds.length) {
+    return;
+  }
+  state.reorderPlaylistTracks(playlistId, idx, targetIdx);
+}
+
+interface ReorderableTrackRowProps {
+  playlistId: string;
+  track: Track;
+  isFirst: boolean;
+  isLast: boolean;
+  isActive: boolean;
+  onPress: () => void;
+  onOptionsPress: () => void;
+  colors: ColorTokens;
+  styles: ReturnType<typeof createStyles>;
+}
+
+/**
+ * One playlist row, with press-and-hold-to-repeat reorder buttons (see
+ * useHoldRepeat) — moving a track far up or down a long playlist no longer
+ * takes one tap per position crossed.
+ */
+function ReorderableTrackRow({
+  playlistId,
+  track,
+  isFirst,
+  isLast,
+  isActive,
+  onPress,
+  onOptionsPress,
+  colors,
+  styles,
+}: ReorderableTrackRowProps) {
+  const moveUp = useCallback(
+    () => moveTrackByOne(playlistId, track.id, 'up'),
+    [playlistId, track.id]
+  );
+  const moveDown = useCallback(
+    () => moveTrackByOne(playlistId, track.id, 'down'),
+    [playlistId, track.id]
+  );
+  const holdUp = useHoldRepeat(moveUp);
+  const holdDown = useHoldRepeat(moveDown);
+
+  return (
+    <View style={styles.trackRow}>
+      <View style={styles.trackRowContent}>
+        <MusicListItem
+          track={track}
+          isActive={isActive}
+          onPress={onPress}
+          onOptionsPress={onOptionsPress}
+        />
+      </View>
+      <View style={styles.reorderControls}>
+        <TouchableOpacity
+          style={[styles.reorderBtn, isFirst && styles.reorderBtnDisabled]}
+          disabled={isFirst}
+          onPress={moveUp}
+          onPressIn={holdUp.onPressIn}
+          onPressOut={holdUp.onPressOut}
+          accessibilityRole="button"
+          accessibilityLabel="Déplacer vers le haut — maintenir pour déplacer plusieurs fois"
+        >
+          <ChevronUp size={16} color={isFirst ? colors.border : colors.textSecondary} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.reorderBtn, isLast && styles.reorderBtnDisabled]}
+          disabled={isLast}
+          onPress={moveDown}
+          onPressIn={holdDown.onPressIn}
+          onPressOut={holdDown.onPressOut}
+          accessibilityRole="button"
+          accessibilityLabel="Déplacer vers le bas — maintenir pour déplacer plusieurs fois"
+        >
+          <ChevronDown size={16} color={isLast ? colors.border : colors.textSecondary} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
 
 export const PlaylistDetailScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
@@ -38,6 +143,7 @@ export const PlaylistDetailScreen: React.FC = () => {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [renameModalVisible, setRenameModalVisible] = useState(false);
+  const [optionsSheetVisible, setOptionsSheetVisible] = useState(false);
   const [selectedOptionTrack, setSelectedOptionTrack] = useState<Track | null>(null);
 
   const tracks = useMusicStore((s) => s.tracks);
@@ -45,7 +151,7 @@ export const PlaylistDetailScreen: React.FC = () => {
   const playTrack = useMusicStore((s) => s.playTrack);
   const deletePlaylist = useMusicStore((s) => s.deletePlaylist);
   const renamePlaylist = useMusicStore((s) => s.renamePlaylist);
-  const reorderPlaylistTracks = useMusicStore((s) => s.reorderPlaylistTracks);
+  const showToast = useToastStore((s) => s.showToast);
   // Looked up live by id (rather than passed as a route param snapshot) so
   // a rename or a track added/removed elsewhere shows up immediately here.
   const playlist = useMusicStore((s) => s.playlists.find((p) => p.id === playlistId));
@@ -113,6 +219,7 @@ export const PlaylistDetailScreen: React.FC = () => {
           style: 'destructive',
           onPress: async () => {
             await deletePlaylist(playlist.id);
+            showToast('Playlist supprimée');
             navigation.goBack();
           },
         },
@@ -120,12 +227,20 @@ export const PlaylistDetailScreen: React.FC = () => {
     );
   };
 
-  const handleOpenOptions = () => {
-    Alert.alert(playlist.name, undefined, [
-      { text: 'Renommer', onPress: () => setRenameModalVisible(true) },
-      { text: 'Supprimer', style: 'destructive', onPress: handleDelete },
-      { text: 'Annuler', style: 'cancel' },
-    ]);
+  const handleRenameFromSheet = () => {
+    setOptionsSheetVisible(false);
+    setRenameModalVisible(true);
+  };
+
+  const handleDeleteFromSheet = () => {
+    setOptionsSheetVisible(false);
+    // Still confirmed via the native alert — a plain yes/no confirmation
+    // before a destructive, irreversible action, same as elsewhere in the
+    // app (Settings' reset/clear-cache prompts). It's the *list* of
+    // options (Renommer/Supprimer) that used to be a native alert too,
+    // which is what broke visual consistency with every other options
+    // menu in the app (see the sheet above instead).
+    handleDelete();
   };
 
   return (
@@ -146,7 +261,7 @@ export const PlaylistDetailScreen: React.FC = () => {
         </Text>
         <TouchableOpacity
           style={styles.backBtn}
-          onPress={handleOpenOptions}
+          onPress={() => setOptionsSheetVisible(true)}
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           accessibilityRole="button"
           accessibilityLabel="Options de la playlist"
@@ -196,47 +311,72 @@ export const PlaylistDetailScreen: React.FC = () => {
           </View>
         }
         renderItem={({ item, index }) => (
-          <View style={styles.trackRow}>
-            <View style={styles.trackRowContent}>
-              <MusicListItem
-                track={item}
-                isActive={currentTrack?.id === item.id}
-                onPress={() => playTrack(item, playlistTracks)}
-                onOptionsPress={() => setSelectedOptionTrack(item)}
-              />
-            </View>
-            <View style={styles.reorderControls}>
-              <TouchableOpacity
-                style={[styles.reorderBtn, index === 0 && styles.reorderBtnDisabled]}
-                disabled={index === 0}
-                onPress={() => reorderPlaylistTracks(playlist.id, index, index - 1)}
-                accessibilityLabel="Déplacer vers le haut"
-              >
-                <ChevronUp
-                  size={16}
-                  color={index === 0 ? colors.border : colors.textSecondary}
-                />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.reorderBtn,
-                  index === playlistTracks.length - 1 && styles.reorderBtnDisabled,
-                ]}
-                disabled={index === playlistTracks.length - 1}
-                onPress={() => reorderPlaylistTracks(playlist.id, index, index + 1)}
-                accessibilityLabel="Déplacer vers le bas"
-              >
-                <ChevronDown
-                  size={16}
-                  color={
-                    index === playlistTracks.length - 1 ? colors.border : colors.textSecondary
-                  }
-                />
-              </TouchableOpacity>
-            </View>
-          </View>
+          <ReorderableTrackRow
+            playlistId={playlist.id}
+            track={item}
+            isFirst={index === 0}
+            isLast={index === playlistTracks.length - 1}
+            isActive={currentTrack?.id === item.id}
+            onPress={() => playTrack(item, playlistTracks)}
+            onOptionsPress={() => setSelectedOptionTrack(item)}
+            colors={colors}
+            styles={styles}
+          />
         )}
       />
+
+      {/* Options sheet — used to be a native Alert.alert action list, which
+          broke visual consistency with every other options menu in the app
+          (TrackOptionsModal, QueueModal, the Library selector sheets). Same
+          card convention as those: dark backdrop, rounded top corners,
+          header + close, divider, one row per action. */}
+      <Modal
+        visible={optionsSheetVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOptionsSheetVisible(false)}
+        statusBarTranslucent
+        navigationBarTranslucent
+      >
+        <TouchableWithoutFeedback onPress={() => setOptionsSheetVisible(false)}>
+          <View style={styles.sheetBackdrop}>
+            <TouchableWithoutFeedback>
+              <View style={styles.sheetCard}>
+                <View style={styles.sheetHeader}>
+                  <Text style={styles.sheetTitle} numberOfLines={1}>
+                    {playlist.name}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => setOptionsSheetVisible(false)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Fermer"
+                  >
+                    <X size={20} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.sheetDivider} />
+
+                <View style={styles.sheetRowsList}>
+                  <TouchableOpacity style={styles.sheetRow} onPress={handleRenameFromSheet}>
+                    <View style={styles.sheetIconCircle}>
+                      <Pencil size={18} color={colors.primaryLight} />
+                    </View>
+                    <Text style={styles.sheetLabel}>Renommer</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity style={styles.sheetRow} onPress={handleDeleteFromSheet}>
+                    <View style={styles.sheetIconCircle}>
+                      <Trash2 size={18} color={colors.error} />
+                    </View>
+                    <Text style={[styles.sheetLabel, { color: colors.error }]}>Supprimer</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
 
       <TrackOptionsModal
         track={selectedOptionTrack}
@@ -252,7 +392,10 @@ export const PlaylistDetailScreen: React.FC = () => {
         submitLabel="Enregistrer"
         initialName={playlist.name}
         initialDescription={playlist.description}
-        onSubmit={(name, description) => renamePlaylist(playlist.id, name, description)}
+        onSubmit={(name, description) => {
+          renamePlaylist(playlist.id, name, description);
+          showToast('Playlist renommée');
+        }}
       />
     </View>
   );
@@ -283,6 +426,63 @@ function createStyles(colors: ColorTokens) {
     },
     placeholderBtn: {
       width: 38,
+    },
+    sheetBackdrop: {
+      flex: 1,
+      backgroundColor: 'rgba(0, 0, 0, 0.75)',
+      justifyContent: 'flex-end',
+    },
+    sheetCard: {
+      backgroundColor: colors.surfaceCard,
+      borderTopLeftRadius: borderRadius.xxl,
+      borderTopRightRadius: borderRadius.xxl,
+      padding: 20,
+      borderWidth: 1,
+      borderColor: colors.borderGlass,
+      ...shadows.soft,
+    },
+    sheetHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    sheetTitle: {
+      ...typography.h3,
+      color: colors.text,
+      fontSize: 16,
+      flex: 1,
+      marginRight: 12,
+    },
+    sheetDivider: {
+      height: 1,
+      backgroundColor: colors.divider,
+      marginVertical: 16,
+    },
+    sheetRowsList: {
+      gap: 4,
+      marginBottom: 8,
+    },
+    sheetRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 8,
+    },
+    sheetIconCircle: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    sheetLabel: {
+      ...typography.bodyLarge,
+      color: colors.text,
+      fontSize: 14,
+      fontWeight: '500',
     },
     headerTitle: {
       ...typography.h2,

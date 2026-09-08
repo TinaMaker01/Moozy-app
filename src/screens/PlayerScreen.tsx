@@ -37,6 +37,7 @@ import { borderRadius, ColorTokens, shadows, typography } from '../theme';
 import { useTheme } from '../theme/ThemeContext';
 import { AudioService } from '../services/audioService';
 import { useMusicStore } from '../store/useMusicStore';
+import { useSettingsStore } from '../store/useSettingsStore';
 import { RootStackParamList } from '../types/navigation';
 import { AnimatedVinyl } from '../components/AnimatedVinyl';
 import { VisualizerBar } from '../components/VisualizerBar';
@@ -88,6 +89,7 @@ export const PlayerScreen: React.FC = () => {
   const { position, duration } = useProgress();
 
   const currentTrack = useMusicStore((s) => s.currentTrack);
+  const sleepTimerRemainingSeconds = useSettingsStore((s) => s.sleepTimerRemainingSeconds);
   const favorites = useMusicStore((s) => s.favorites);
   const isShuffle = useMusicStore((s) => s.isShuffle);
   const repeatMode = useMusicStore((s) => s.repeatMode);
@@ -401,9 +403,30 @@ export const PlayerScreen: React.FC = () => {
         <TouchableOpacity
           style={styles.toolBtn}
           onPress={() => setSleepModalVisible(true)}
+          accessibilityLabel={
+            sleepTimerRemainingSeconds !== null
+              ? `Minuteur de sommeil actif, arrêt dans ${formatTime(sleepTimerRemainingSeconds)}`
+              : 'Minuteur de sommeil'
+          }
         >
-          <Moon size={18} color={colors.textSecondary} />
-          <Text style={styles.toolText}>Sommeil</Text>
+          <Moon
+            size={18}
+            color={sleepTimerRemainingSeconds !== null ? colors.warning : colors.textSecondary}
+          />
+          <Text
+            style={[
+              styles.toolText,
+              sleepTimerRemainingSeconds !== null && styles.toolTextActive,
+            ]}
+          >
+            {/* Shows the live countdown once a timer is running, instead of
+                a static "Sommeil" label that gives no sign it's active —
+                previously that state was only ever visible inside the
+                modal itself. */}
+            {sleepTimerRemainingSeconds !== null
+              ? formatTime(sleepTimerRemainingSeconds)
+              : 'Sommeil'}
+          </Text>
         </TouchableOpacity>
       </View>
 
@@ -624,6 +647,10 @@ function createStyles(colors: ColorTokens, isCompact: boolean, _isVeryCompact: b
       color: colors.textSecondary,
       fontWeight: '600',
       fontSize: isCompact ? 11 : 12,
+    },
+    toolTextActive: {
+      color: colors.warning,
+      fontWeight: '700',
     },
     playIconOffset: {
       marginLeft: 3,

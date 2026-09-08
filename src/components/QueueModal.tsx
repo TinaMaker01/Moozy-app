@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
   FlatList,
   Modal,
@@ -21,10 +21,121 @@ import { useMusicStore } from '../store/useMusicStore';
 import { Track } from '../types/music';
 import { TrackArtwork } from './TrackArtwork';
 import { VisualizerBar } from './VisualizerBar';
+import { useHoldRepeat } from '../hooks/useHoldRepeat';
 
 interface Props {
   visible: boolean;
   onClose: () => void;
+}
+
+/**
+ * Re-reads the queue fresh from the store by track id every call, rather
+ * than closing over a render's index — needed so useHoldRepeat's repeated
+ * calls each move the track one more step instead of repeating the same
+ * stale position. Won't reorder into the "already played"/now-playing
+ * region (before curIdx + 1).
+ */
+function moveQueueTrackByOne(trackId: string, direction: 'up' | 'down') {
+  const state = useMusicStore.getState();
+  const queue = state.queue;
+  const pos = queue.findIndex((t) => t.id === trackId);
+  if (pos < 0) {
+    return;
+  }
+  const curIdx = state.currentTrack
+    ? queue.findIndex((t) => t.id === state.currentTrack!.id)
+    : -1;
+  const minPos = curIdx + 1;
+  const targetPos = direction === 'up' ? pos - 1 : pos + 1;
+  if (targetPos < minPos || targetPos >= queue.length) {
+    return;
+  }
+  state.moveQueueItem(pos, targetPos);
+}
+
+interface QueueRowProps {
+  track: Track;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onPress: () => void;
+  onRemove: () => void;
+  colors: ColorTokens;
+  styles: ReturnType<typeof createStyles>;
+}
+
+/** One "up next" row, with press-and-hold-to-repeat reorder buttons (see useHoldRepeat). */
+function QueueRow({
+  track,
+  canMoveUp,
+  canMoveDown,
+  onPress,
+  onRemove,
+  colors,
+  styles,
+}: QueueRowProps) {
+  const moveUp = useCallback(() => moveQueueTrackByOne(track.id, 'up'), [track.id]);
+  const moveDown = useCallback(() => moveQueueTrackByOne(track.id, 'down'), [track.id]);
+  const holdUp = useHoldRepeat(moveUp);
+  const holdDown = useHoldRepeat(moveDown);
+
+  return (
+    <View style={styles.queueItem}>
+      <TouchableOpacity
+        style={styles.trackInfoPressable}
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${track.title}, ${track.artist}`}
+      >
+        <TrackArtwork uri={track.artwork} style={styles.queueThumb} iconSize={16} />
+        <View style={styles.queueInfo}>
+          <Text style={styles.queueTitle} numberOfLines={1}>
+            {track.title}
+          </Text>
+          <Text style={styles.queueArtist} numberOfLines={1}>
+            {track.artist}
+          </Text>
+        </View>
+      </TouchableOpacity>
+
+      <View style={styles.itemControls}>
+        <TouchableOpacity
+          style={[styles.reorderBtn, !canMoveUp && styles.btnDisabled]}
+          disabled={!canMoveUp}
+          onPress={moveUp}
+          onPressIn={holdUp.onPressIn}
+          onPressOut={holdUp.onPressOut}
+          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+          accessibilityRole="button"
+          accessibilityLabel="Déplacer vers le haut — maintenir pour déplacer plusieurs fois"
+        >
+          <ChevronUp size={18} color={canMoveUp ? colors.textSecondary : colors.border} />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.reorderBtn, !canMoveDown && styles.btnDisabled]}
+          disabled={!canMoveDown}
+          onPress={moveDown}
+          onPressIn={holdDown.onPressIn}
+          onPressOut={holdDown.onPressOut}
+          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+          accessibilityRole="button"
+          accessibilityLabel="Déplacer vers le bas — maintenir pour déplacer plusieurs fois"
+        >
+          <ChevronDown size={18} color={canMoveDown ? colors.textSecondary : colors.border} />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.removeBtn}
+          onPress={onRemove}
+          hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+          accessibilityRole="button"
+          accessibilityLabel="Retirer de la file d'attente"
+        >
+          <X size={16} color={colors.textMuted} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
 }
 
 export const QueueModal: React.FC<Props> = ({ visible, onClose }) => {
@@ -33,7 +144,6 @@ export const QueueModal: React.FC<Props> = ({ visible, onClose }) => {
   const queue = useMusicStore((s) => s.queue);
   const currentTrack = useMusicStore((s) => s.currentTrack);
   const playTrack = useMusicStore((s) => s.playTrack);
-  const moveQueueItem = useMusicStore((s) => s.moveQueueItem);
   const removeFromQueue = useMusicStore((s) => s.removeFromQueue);
   const clearQueue = useMusicStore((s) => s.clearQueue);
 
@@ -124,73 +234,17 @@ export const QueueModal: React.FC<Props> = ({ visible, onClose }) => {
                       </Text>
                     </View>
                   }
-                  renderItem={({ item, index }) => {
-                    const globalIdx = currentIdx + 1 + index;
-                    const canMoveUp = index > 0;
-                    const canMoveDown = index < upNextTracks.length - 1;
-
-                    return (
-                      <View style={styles.queueItem}>
-                        <TouchableOpacity
-                          style={styles.trackInfoPressable}
-                          onPress={() => handlePlayFromQueue(item)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`${item.title}, ${item.artist}`}
-                        >
-                          <TrackArtwork uri={item.artwork} style={styles.queueThumb} iconSize={16} />
-                          <View style={styles.queueInfo}>
-                            <Text style={styles.queueTitle} numberOfLines={1}>
-                              {item.title}
-                            </Text>
-                            <Text style={styles.queueArtist} numberOfLines={1}>
-                              {item.artist}
-                            </Text>
-                          </View>
-                        </TouchableOpacity>
-
-                        {/* Reorder & Remove Controls */}
-                        <View style={styles.itemControls}>
-                          <TouchableOpacity
-                            style={[styles.reorderBtn, !canMoveUp && styles.btnDisabled]}
-                            disabled={!canMoveUp}
-                            onPress={() => moveQueueItem(globalIdx, globalIdx - 1)}
-                            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                            accessibilityRole="button"
-                            accessibilityLabel="Déplacer vers le haut"
-                          >
-                            <ChevronUp
-                              size={18}
-                              color={canMoveUp ? colors.textSecondary : colors.border}
-                            />
-                          </TouchableOpacity>
-
-                          <TouchableOpacity
-                            style={[styles.reorderBtn, !canMoveDown && styles.btnDisabled]}
-                            disabled={!canMoveDown}
-                            onPress={() => moveQueueItem(globalIdx, globalIdx + 1)}
-                            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                            accessibilityRole="button"
-                            accessibilityLabel="Déplacer vers le bas"
-                          >
-                            <ChevronDown
-                              size={18}
-                              color={canMoveDown ? colors.textSecondary : colors.border}
-                            />
-                          </TouchableOpacity>
-
-                          <TouchableOpacity
-                            style={styles.removeBtn}
-                            onPress={() => removeFromQueue(globalIdx)}
-                            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                            accessibilityRole="button"
-                            accessibilityLabel="Retirer de la file d'attente"
-                          >
-                            <X size={16} color={colors.textMuted} />
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    );
-                  }}
+                  renderItem={({ item, index }) => (
+                    <QueueRow
+                      track={item}
+                      canMoveUp={index > 0}
+                      canMoveDown={index < upNextTracks.length - 1}
+                      onPress={() => handlePlayFromQueue(item)}
+                      onRemove={() => removeFromQueue(currentIdx + 1 + index)}
+                      colors={colors}
+                      styles={styles}
+                    />
+                  )}
                 />
               </View>
             </View>

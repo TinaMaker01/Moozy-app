@@ -8,6 +8,7 @@ import BootSplash from 'react-native-bootsplash';
 import AppNavigator from './src/navigation/AppNavigator';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { MiniPlayer } from './src/components/MiniPlayer';
+import { Toast } from './src/components/Toast';
 import { setupPlayer } from './src/services/audioService';
 import { useMusicStore } from './src/store/useMusicStore';
 import { useSettingsStore } from './src/store/useSettingsStore';
@@ -60,6 +61,7 @@ function AppContent(): React.JSX.Element {
           <View style={[styles.container, { backgroundColor: colors.background }]}>
             <AppNavigator />
             <MiniPlayer currentRoute={currentRoute} />
+            <Toast />
           </View>
         </NavigationContainer>
       </ErrorBoundary>

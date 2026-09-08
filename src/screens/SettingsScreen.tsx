@@ -42,6 +42,46 @@ import { useFolderGroups } from '../hooks/useFolderGroups';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
+interface SectionToggleHeaderProps {
+  title: string;
+  collapsed: boolean;
+  onToggle: () => void;
+  colors: ColorTokens;
+  styles: ReturnType<typeof createStyles>;
+}
+
+/**
+ * Turns a section title into a fold/unfold control — Settings has grown to
+ * 7 sections in one long scroll, so a section the user doesn't need right
+ * now (Données, À Propos…) can be collapsed out of the way. Every section
+ * starts expanded, so this changes nothing about what's visible until the
+ * user actually taps one — purely additive.
+ */
+function SectionToggleHeader({
+  title,
+  collapsed,
+  onToggle,
+  colors,
+  styles,
+}: SectionToggleHeaderProps) {
+  return (
+    <TouchableOpacity
+      style={styles.sectionHeaderRow}
+      onPress={onToggle}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: !collapsed }}
+      accessibilityLabel={`Section ${title}, ${collapsed ? 'repliée' : 'dépliée'}`}
+    >
+      <Text style={styles.sectionHeader}>{title}</Text>
+      {collapsed ? (
+        <ChevronDown size={16} color={colors.textMuted} />
+      ) : (
+        <ChevronUp size={16} color={colors.textMuted} />
+      )}
+    </TouchableOpacity>
+  );
+}
+
 const APPEARANCE_OPTIONS: { id: ThemeMode; label: string; icon: any }[] = [
   { id: 'light', label: 'Clair', icon: Sun },
   { id: 'dark', label: 'Sombre', icon: Moon },
@@ -66,6 +106,9 @@ export const SettingsScreen: React.FC = () => {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [sleepModalVisible, setSleepModalVisible] = useState(false);
   const [foldersExpanded, setFoldersExpanded] = useState(false);
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
+  const toggleSection = (id: string) =>
+    setCollapsedSections((prev) => ({ ...prev, [id]: !prev[id] }));
   const { isScanning, scan, rebuild } = useLibraryScan();
   const folderGroups = useFolderGroups().filter((f) => f.folder !== 'Autres morceaux');
 
@@ -174,36 +217,51 @@ export const SettingsScreen: React.FC = () => {
         </View>
 
         {/* Appearance Section */}
-        <Text style={styles.sectionHeader}>Apparence</Text>
-        <View style={styles.sectionCard}>
-          <View style={styles.chipRow}>
-            {APPEARANCE_OPTIONS.map((option) => {
-              const isSelected = themeMode === option.id;
-              const Icon = option.icon;
-              return (
-                <TouchableOpacity
-                  key={option.id}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: isSelected }}
-                  accessibilityLabel={`Thème ${option.label}`}
-                  style={[styles.chipOption, isSelected && styles.chipOptionSelected]}
-                  onPress={() => setThemeMode(option.id)}
-                >
-                  <Icon size={20} color={isSelected ? '#FFF' : colors.textSecondary} />
-                  <Text style={[styles.chipLabel, isSelected && styles.chipLabelSelected]}>
-                    {option.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+        <SectionToggleHeader
+          title="Apparence"
+          collapsed={!!collapsedSections.appearance}
+          onToggle={() => toggleSection('appearance')}
+          colors={colors}
+          styles={styles}
+        />
+        {!collapsedSections.appearance && (
+          <View style={styles.sectionCard}>
+            <View style={styles.chipRow}>
+              {APPEARANCE_OPTIONS.map((option) => {
+                const isSelected = themeMode === option.id;
+                const Icon = option.icon;
+                return (
+                  <TouchableOpacity
+                    key={option.id}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: isSelected }}
+                    accessibilityLabel={`Thème ${option.label}`}
+                    style={[styles.chipOption, isSelected && styles.chipOptionSelected]}
+                    onPress={() => setThemeMode(option.id)}
+                  >
+                    <Icon size={20} color={isSelected ? '#FFF' : colors.textSecondary} />
+                    <Text style={[styles.chipLabel, isSelected && styles.chipLabelSelected]}>
+                      {option.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <Text style={styles.hintText}>
+              « Système » suit le thème clair/sombre réglé sur votre téléphone.
+            </Text>
           </View>
-          <Text style={styles.hintText}>
-            « Système » suit le thème clair/sombre réglé sur votre téléphone.
-          </Text>
-        </View>
+        )}
 
         {/* Lecture Section */}
-        <Text style={styles.sectionHeader}>Lecture</Text>
+        <SectionToggleHeader
+          title="Lecture"
+          collapsed={!!collapsedSections.playback}
+          onToggle={() => toggleSection('playback')}
+          colors={colors}
+          styles={styles}
+        />
+        {!collapsedSections.playback && (
         <View style={styles.sectionCard}>
           <View style={styles.settingItem}>
             <View style={styles.settingIconWrapper}>
@@ -263,9 +321,17 @@ export const SettingsScreen: React.FC = () => {
             />
           </View>
         </View>
+        )}
 
         {/* Bibliothèque Section */}
-        <Text style={styles.sectionHeader}>Bibliothèque</Text>
+        <SectionToggleHeader
+          title="Bibliothèque"
+          collapsed={!!collapsedSections.library}
+          onToggle={() => toggleSection('library')}
+          colors={colors}
+          styles={styles}
+        />
+        {!collapsedSections.library && (
         <View style={styles.sectionCard}>
           <View style={styles.settingItem}>
             <View style={[styles.settingIconWrapper, styles.pinkIconBg]}>
@@ -404,9 +470,17 @@ export const SettingsScreen: React.FC = () => {
             <Text style={styles.actionBtnText}>Reconstruire la bibliothèque</Text>
           </TouchableOpacity>
         </View>
+        )}
 
         {/* Interface Section */}
-        <Text style={styles.sectionHeader}>Interface</Text>
+        <SectionToggleHeader
+          title="Interface"
+          collapsed={!!collapsedSections.interface}
+          onToggle={() => toggleSection('interface')}
+          colors={colors}
+          styles={styles}
+        />
+        {!collapsedSections.interface && (
         <View style={styles.sectionCard}>
           <Text style={styles.subSectionTitle}>Densité des listes</Text>
           <View style={styles.chipRow}>
@@ -457,9 +531,17 @@ export const SettingsScreen: React.FC = () => {
             de la Bibliothèque.
           </Text>
         </View>
+        )}
 
         {/* Shortcuts Section */}
-        <Text style={styles.sectionHeader}>Outils Rapides</Text>
+        <SectionToggleHeader
+          title="Outils Rapides"
+          collapsed={!!collapsedSections.tools}
+          onToggle={() => toggleSection('tools')}
+          colors={colors}
+          styles={styles}
+        />
+        {!collapsedSections.tools && (
         <View style={styles.sectionCard}>
           <TouchableOpacity
             style={styles.settingItem}
@@ -493,9 +575,17 @@ export const SettingsScreen: React.FC = () => {
             </View>
           </TouchableOpacity>
         </View>
+        )}
 
         {/* Données Section */}
-        <Text style={styles.sectionHeader}>Données</Text>
+        <SectionToggleHeader
+          title="Données"
+          collapsed={!!collapsedSections.data}
+          onToggle={() => toggleSection('data')}
+          colors={colors}
+          styles={styles}
+        />
+        {!collapsedSections.data && (
         <View style={styles.sectionCard}>
           <TouchableOpacity style={styles.actionBtn} onPress={handleClearCache}>
             <Trash2 size={18} color={colors.primaryLight} />
@@ -521,9 +611,17 @@ export const SettingsScreen: React.FC = () => {
             </Text>
           </View>
         </View>
+        )}
 
         {/* App Info */}
-        <Text style={styles.sectionHeader}>À Propos</Text>
+        <SectionToggleHeader
+          title="À Propos"
+          collapsed={!!collapsedSections.about}
+          onToggle={() => toggleSection('about')}
+          colors={colors}
+          styles={styles}
+        />
+        {!collapsedSections.about && (
         <View style={styles.sectionCard}>
           <View style={styles.settingItem}>
             <View style={styles.settingIconWrapper}>
@@ -531,10 +629,11 @@ export const SettingsScreen: React.FC = () => {
             </View>
             <View style={styles.settingInfo}>
               <Text style={styles.settingTitle}>Moozy Music Player</Text>
-              <Text style={styles.settingSubtitle}>Version 1.20.0</Text>
+              <Text style={styles.settingSubtitle}>Version 1.21.0</Text>
             </View>
           </View>
         </View>
+        )}
       </ScrollView>
 
       <SleepTimerModal
@@ -564,13 +663,18 @@ function createStyles(colors: ColorTokens) {
       color: colors.text,
       fontSize: 26,
     },
+    sectionHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 20,
+      marginTop: 16,
+      marginBottom: 8,
+    },
     sectionHeader: {
       ...typography.h2,
       color: colors.textSecondary,
       fontSize: 14,
-      paddingHorizontal: 20,
-      marginTop: 16,
-      marginBottom: 8,
     },
     sectionCard: {
       backgroundColor: colors.surfaceCard,

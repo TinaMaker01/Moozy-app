@@ -19,6 +19,7 @@ import {
 import { borderRadius, ColorTokens, shadows, typography } from '../theme';
 import { useTheme } from '../theme/ThemeContext';
 import { useMusicStore } from '../store/useMusicStore';
+import { useToastStore } from '../store/useToastStore';
 import { Track } from '../types/music';
 import { TrackArtwork } from './TrackArtwork';
 import { EmptyState } from './states/EmptyState';
@@ -48,6 +49,7 @@ export const TrackOptionsModal: React.FC<Props> = ({
   const addTrackToPlaylist = useMusicStore((s) => s.addTrackToPlaylist);
   const removeTrackFromPlaylist = useMusicStore((s) => s.removeTrackFromPlaylist);
   const playTrack = useMusicStore((s) => s.playTrack);
+  const showToast = useToastStore((s) => s.showToast);
 
   // Reset the sub-view whenever a different track is opened, so the modal
   // doesn't reopen mid-way through a previous "add to playlist" pick.
@@ -68,27 +70,35 @@ export const TrackOptionsModal: React.FC<Props> = ({
 
   const handlePlayNext = () => {
     playNextTrack(track);
+    showToast('Sera lu juste après');
     onClose();
   };
 
   const handleAddToQueue = () => {
     addToQueue(track);
+    showToast('Ajouté à la file d’attente');
     onClose();
   };
 
   const handleToggleFav = () => {
+    // isFavorite reflects the state *before* this toggle, so the message
+    // below describes the action just taken, matching the row's own label
+    // above ("Retirer…" is shown precisely when isFavorite is true).
     toggleFavorite(track.id);
+    showToast(isFavorite ? 'Retiré des Coups de Cœur' : 'Ajouté aux Coups de Cœur');
     onClose();
   };
 
-  const handleAddToPlaylist = (playlistId: string) => {
+  const handleAddToPlaylist = (playlistId: string, playlistName: string) => {
     addTrackToPlaylist(playlistId, track.id);
+    showToast(`Ajouté à « ${playlistName} »`);
     onClose();
   };
 
   const handleRemoveFromPlaylist = () => {
     if (playlistContext) {
       removeTrackFromPlaylist(playlistContext.playlistId, track.id);
+      showToast('Retiré de la playlist');
     }
     onClose();
   };
@@ -143,7 +153,7 @@ export const TrackOptionsModal: React.FC<Props> = ({
                       <TouchableOpacity
                         key={pl.id}
                         style={styles.actionRow}
-                        onPress={() => handleAddToPlaylist(pl.id)}
+                        onPress={() => handleAddToPlaylist(pl.id, pl.name)}
                       >
                         <View style={styles.iconCircle}>
                           <ListMusic size={18} color={colors.accent} />

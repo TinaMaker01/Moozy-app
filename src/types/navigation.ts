@@ -2,7 +2,11 @@ import { NavigatorScreenParams } from '@react-navigation/native';
 
 export type RootTabParamList = {
   Home: undefined;
-  Library: undefined;
+  // `focusSearchToken` is a Date.now() value rather than a boolean so that
+  // tapping the Home search shortcut a second time — where the intent is
+  // identical, `true` again — still produces a value distinct from the
+  // last one and reliably re-triggers the focus effect (see LibraryScreen).
+  Library: { focusSearchToken?: number } | undefined;
   Settings: undefined;
 };
 

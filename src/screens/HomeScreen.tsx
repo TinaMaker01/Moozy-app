@@ -19,11 +19,13 @@ import {
   Moon,
   Music,
   Play,
+  Search,
   Sparkles,
 } from 'lucide-react-native';
 import { borderRadius, ColorTokens, shadows, typography } from '../theme';
 import { useTheme } from '../theme/ThemeContext';
 import { useMusicStore } from '../store/useMusicStore';
+import { useSettingsStore } from '../store/useSettingsStore';
 import { QuickFilter } from '../types/music';
 import { RootStackParamList } from '../types/navigation';
 import { SleepTimerModal } from '../components/SleepTimerModal';
@@ -39,6 +41,12 @@ type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 // Phase 5's decision not to guess genre), so every option but "Tous" quietly
 // matched zero tracks for any real library. These filters are built only on
 // data Moozy genuinely has for every track, so they actually do something.
+function formatSleepRemaining(seconds: number): string {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+}
+
 const QUICK_FILTERS: { id: QuickFilter; label: string; icon: any; color: string }[] = [
   { id: 'all', label: 'Tous', icon: Sparkles, color: '#8B5CF6' },
   { id: 'favorites', label: 'Favoris ❤️', icon: Heart, color: '#EC4899' },
@@ -53,6 +61,7 @@ export const HomeScreen: React.FC = () => {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [sleepModalVisible, setSleepModalVisible] = useState(false);
   const { isScanning, permissionDenied, scan, requestAndScan } = useLibraryScan();
+  const sleepTimerRemainingSeconds = useSettingsStore((s) => s.sleepTimerRemainingSeconds);
 
   // Selectors: each hook call subscribes only to the slice it reads, so this
   // screen re-renders when that slice changes — not on every store update
@@ -188,12 +197,39 @@ export const HomeScreen: React.FC = () => {
           <View style={styles.topIconsRow}>
             <TouchableOpacity
               style={styles.iconBtn}
+              onPress={() =>
+                navigation.navigate('MainTabs', {
+                  screen: 'Library',
+                  params: { focusSearchToken: Date.now() },
+                })
+              }
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel="Rechercher"
+            >
+              <Search size={20} color={colors.textSecondary} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.iconBtn}
               onPress={() => setSleepModalVisible(true)}
               hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               accessibilityRole="button"
-              accessibilityLabel="Minuteur de sommeil"
+              accessibilityLabel={
+                sleepTimerRemainingSeconds !== null
+                  ? `Minuteur de sommeil actif, arrêt dans ${formatSleepRemaining(sleepTimerRemainingSeconds)}`
+                  : 'Minuteur de sommeil'
+              }
             >
-              <Moon size={20} color={colors.textSecondary} />
+              <Moon
+                size={20}
+                color={sleepTimerRemainingSeconds !== null ? colors.warning : colors.textSecondary}
+              />
+              {/* Small dot so an active sleep timer stays visible from Home
+                  even after closing its modal — previously nothing anywhere
+                  outside that modal showed it was still running. */}
+              {sleepTimerRemainingSeconds !== null && (
+                <View style={[styles.activeDot, { backgroundColor: colors.warning }]} />
+              )}
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.iconBtn}
@@ -493,6 +529,14 @@ function createStyles(colors: ColorTokens) {
       justifyContent: 'center',
       borderWidth: 1,
       borderColor: colors.borderGlass,
+    },
+    activeDot: {
+      position: 'absolute',
+      top: 5,
+      right: 5,
+      width: 8,
+      height: 8,
+      borderRadius: 4,
     },
     filtersContainer: {
       paddingHorizontal: 20,
