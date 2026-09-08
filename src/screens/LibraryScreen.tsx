@@ -706,6 +706,7 @@ export const LibraryScreen: React.FC = () => {
             <TouchableOpacity
               style={styles.scanBtn}
               onPress={() => setAlbumsViewMode(albumsViewMode === 'grid' ? 'list' : 'grid')}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               accessibilityLabel={
                 albumsViewMode === 'grid' ? 'Afficher en liste' : 'Afficher en grille'
               }
@@ -721,6 +722,7 @@ export const LibraryScreen: React.FC = () => {
             <TouchableOpacity
               style={styles.scanBtn}
               onPress={() => setCreatePlaylistVisible(true)}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               accessibilityLabel="Créer une playlist"
             >
               <Plus size={20} color={colors.textSecondary} />
@@ -730,6 +732,7 @@ export const LibraryScreen: React.FC = () => {
             style={styles.scanBtn}
             onPress={scan}
             disabled={isScanning}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             accessibilityLabel="Scanner le stockage"
           >
             {isScanning ? (

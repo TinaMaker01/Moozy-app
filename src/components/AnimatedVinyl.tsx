@@ -79,10 +79,13 @@ export const AnimatedVinyl: React.FC<Props> = ({
     outputRange: ['0deg', '360deg'],
   });
 
+  const glow = glowColor || colors.primaryGlow;
+
   if (mode === 'card') {
     return (
       <View style={[styles.cardContainer, { width: size, height: size }]}>
-        <View style={[styles.glowBehind, { backgroundColor: glowColor || colors.primaryGlow }]} />
+        <View style={[styles.glowOuter, { backgroundColor: glow }]} />
+        <View style={[styles.glowInner, { backgroundColor: glow }]} />
         <Animated.View
           style={[
             styles.cardWrapper,
@@ -100,8 +103,11 @@ export const AnimatedVinyl: React.FC<Props> = ({
   // Vinyl Mode
   return (
     <View style={[styles.vinylOuter, { width: size, height: size }]}>
-      {/* Dynamic Ambient Glow Behind Vinyl */}
-      <View style={[styles.glowBehind, { backgroundColor: glowColor || colors.primaryGlow }]} />
+      {/* Dynamic Ambient Glow Behind Vinyl — two stacked, differently-sized/
+          opacity circles fake a soft radial falloff without a blur filter
+          (see the styles below for why a real blur isn't used). */}
+      <View style={[styles.glowOuter, { backgroundColor: glow }]} />
+      <View style={[styles.glowInner, { backgroundColor: glow }]} />
 
       <Animated.View
         style={[
@@ -163,13 +169,26 @@ function createStyles(colors: ColorTokens) {
       justifyContent: 'center',
       alignSelf: 'center',
     },
-    glowBehind: {
+    // Two concentric, semi-transparent circles instead of a CSS blur filter:
+    // `filter: 'blur()'` needs React Native's New Architecture (Fabric),
+    // which this app runs without (disabled — a known crash with
+    // react-native-track-player, see android/gradle.properties). Without
+    // it the filter silently has no effect, leaving a flat-edged disc
+    // instead of a glow. Layering a larger, dimmer circle behind a smaller,
+    // brighter one fakes the same soft radial falloff with plain opacity.
+    glowOuter: {
       position: 'absolute',
-      width: '90%',
-      height: '90%',
+      width: '95%',
+      height: '95%',
       borderRadius: 9999,
-      filter: 'blur(30px)',
-      opacity: 0.8,
+      opacity: 0.25,
+    },
+    glowInner: {
+      position: 'absolute',
+      width: '60%',
+      height: '60%',
+      borderRadius: 9999,
+      opacity: 0.5,
     },
     // The vinyl disc itself stays a dark physical-media black in both themes —
     // only the glow/border around it (above) follows Light/Dark/System.

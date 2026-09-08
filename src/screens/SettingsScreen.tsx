@@ -483,7 +483,7 @@ export const SettingsScreen: React.FC = () => {
             onPress={() => setSleepModalVisible(true)}
           >
             <View style={[styles.settingIconWrapper, styles.amberIconBg]}>
-              <Moon size={20} color="#F59E0B" />
+              <Moon size={20} color={colors.warning} />
             </View>
             <View style={styles.settingInfo}>
               <Text style={styles.settingTitle}>Minuteur de Sommeil</Text>
@@ -531,7 +531,7 @@ export const SettingsScreen: React.FC = () => {
             </View>
             <View style={styles.settingInfo}>
               <Text style={styles.settingTitle}>Moozy Music Player</Text>
-              <Text style={styles.settingSubtitle}>Version 1.19.0</Text>
+              <Text style={styles.settingSubtitle}>Version 1.20.0</Text>
             </View>
           </View>
         </View>

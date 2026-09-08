@@ -75,9 +75,14 @@ const MusicListItemComponent: React.FC<Props> = ({
         >
           {track.title}
         </Text>
+        {/* Artist only — used to also append "• album" here, but a scanned
+            file's album tag is often junk (a download-site name, a ripper
+            signature) rather than a real album title, and cramming both
+            onto one truncated line made this unreadable in practice. The
+            album has its own dedicated views (Albums tab, search results)
+            where it's the actual subject, not filler on every track row. */}
         <Text style={styles.artist} numberOfLines={1}>
           {track.artist}
-          {track.album ? ` • ${track.album}` : ''}
         </Text>
       </View>
 

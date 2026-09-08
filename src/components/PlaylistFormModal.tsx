@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -64,47 +66,57 @@ export const PlaylistFormModal: React.FC<Props> = ({
       statusBarTranslucent
       navigationBarTranslucent
     >
-      <TouchableWithoutFeedback onPress={onClose}>
-        <View style={styles.backdrop}>
-          <TouchableWithoutFeedback>
-            <View style={styles.card}>
-              <Text style={styles.title}>{title}</Text>
+      {/* KeyboardAvoidingView: a Modal opens its own native window on
+          Android, which doesn't reliably inherit the activity's
+          windowSoftInputMode="adjustResize" — without this, the keyboard
+          (opened immediately by the name field's autoFocus) can cover the
+          card instead of the layout shrinking to make room for it. */}
+      <KeyboardAvoidingView
+        style={styles.backdrop}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <TouchableWithoutFeedback onPress={onClose}>
+          <View style={styles.backdropTouchable}>
+            <TouchableWithoutFeedback>
+              <View style={styles.card}>
+                <Text style={styles.title}>{title}</Text>
 
-              <TextInput
-                style={styles.input}
-                placeholder="Nom de la playlist"
-                placeholderTextColor={colors.textMuted}
-                value={name}
-                onChangeText={setName}
-                autoFocus
-                maxLength={60}
-              />
-              <TextInput
-                style={[styles.input, styles.descriptionInput]}
-                placeholder="Description (optionnel)"
-                placeholderTextColor={colors.textMuted}
-                value={description}
-                onChangeText={setDescription}
-                maxLength={140}
-                multiline
-              />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Nom de la playlist"
+                  placeholderTextColor={colors.textMuted}
+                  value={name}
+                  onChangeText={setName}
+                  autoFocus
+                  maxLength={60}
+                />
+                <TextInput
+                  style={[styles.input, styles.descriptionInput]}
+                  placeholder="Description (optionnel)"
+                  placeholderTextColor={colors.textMuted}
+                  value={description}
+                  onChangeText={setDescription}
+                  maxLength={140}
+                  multiline
+                />
 
-              <View style={styles.actionsRow}>
-                <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
-                  <Text style={styles.cancelBtnText}>Annuler</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.submitBtn, !trimmedName && styles.submitBtnDisabled]}
-                  onPress={handleSubmit}
-                  disabled={!trimmedName}
-                >
-                  <Text style={styles.submitBtnText}>{submitLabel}</Text>
-                </TouchableOpacity>
+                <View style={styles.actionsRow}>
+                  <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
+                    <Text style={styles.cancelBtnText}>Annuler</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.submitBtn, !trimmedName && styles.submitBtnDisabled]}
+                    onPress={handleSubmit}
+                    disabled={!trimmedName}
+                  >
+                    <Text style={styles.submitBtnText}>{submitLabel}</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-            </View>
-          </TouchableWithoutFeedback>
-        </View>
-      </TouchableWithoutFeedback>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
@@ -114,8 +126,11 @@ function createStyles(colors: ColorTokens) {
     backdrop: {
       flex: 1,
       backgroundColor: 'rgba(0, 0, 0, 0.75)',
-      justifyContent: 'center',
       paddingHorizontal: 24,
+    },
+    backdropTouchable: {
+      flex: 1,
+      justifyContent: 'center',
     },
     card: {
       backgroundColor: colors.surfaceCard,
