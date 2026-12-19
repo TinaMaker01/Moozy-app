@@ -103,7 +103,27 @@ describe('useLibraryScan', () => {
     expect(scanResult.found[0].id).toBe('track-1');
   });
 
+  it('rebuild keeps the library when the permission is denied', async () => {
+    useMusicStore.setState({ tracks: [mockTracks[0]] });
+    (localScanner.requestStoragePermission as jest.Mock).mockResolvedValueOnce(false);
+
+    let hookResult: ReturnType<typeof useLibraryScan>;
+    act(() => {
+      create(<TestHarness onRender={(res) => (hookResult = res)} />);
+    });
+
+    let result: any;
+    await act(async () => {
+      result = await hookResult!.rebuild();
+    });
+
+    expect(result).toBeNull();
+    expect(useMusicStore.getState().tracks).toHaveLength(1);
+    expect(localScanner.scanLocalMusicFiles).not.toHaveBeenCalled();
+  });
+
   it('rebuild replaces the entire library with the scan result', async () => {
+    (localScanner.requestStoragePermission as jest.Mock).mockResolvedValueOnce(true);
     useMusicStore.setState({
       tracks: [
         {

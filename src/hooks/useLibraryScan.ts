@@ -69,9 +69,14 @@ export function useLibraryScan() {
    * regular scan only ever adds newly found tracks, so a file deleted or
    * moved off the device stays listed forever until this runs.
    */
-  const rebuild = useCallback(async (): Promise<Track[]> => {
+  const rebuild = useCallback(async (): Promise<Track[] | null> => {
     setIsScanning(true);
     try {
+      // Without the permission the scan comes back empty, which would replace
+      // the whole library with nothing: leave it untouched instead.
+      if (!(await requestStoragePermission())) {
+        return null;
+      }
       const rawFound = await scanLocalMusicFiles();
       const found = applyLibraryFilters(rawFound);
       useMusicStore.getState().setTracks(found);

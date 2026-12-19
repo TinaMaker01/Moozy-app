@@ -166,6 +166,13 @@ export const SettingsScreen: React.FC = () => {
           text: 'Reconstruire',
           onPress: async () => {
             const result = await rebuild();
+            if (!result) {
+              Alert.alert(
+                'Permission refusée',
+                'Autorisez l’accès aux fichiers audio pour reconstruire la bibliothèque. Elle n’a pas été modifiée.'
+              );
+              return;
+            }
             Alert.alert('Bibliothèque reconstruite', `${result.length} piste(s) trouvée(s).`);
           },
         },
