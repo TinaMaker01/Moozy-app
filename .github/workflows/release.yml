@@ -57,7 +57,8 @@ jobs:
             VERSION_NAME="0.0.0-dev.${{ github.run_number }}"
           fi
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-          echo "version_code=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          # Offset keeps published builds above locally built test APKs (code 30).
+          echo "version_code=$((${{ github.run_number }} + 100))" >> "$GITHUB_OUTPUT"
 
       - name: Decode release keystore
         working-directory: android/app
