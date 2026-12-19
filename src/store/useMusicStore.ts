@@ -308,7 +308,6 @@ export const useMusicStore = create<MusicStoreState>((set, get) => ({
       id: `pl-${Date.now()}`,
       name,
       description,
-      artwork: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=600&auto=format&fit=crop&q=80',
       trackIds: [],
       createdAt: Date.now(),
     };
