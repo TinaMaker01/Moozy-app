@@ -27,6 +27,16 @@ function persistQueue(queue: Track[]) {
   );
 }
 
+/** Fisher-Yates, on a copy. */
+function shuffled<T>(items: T[]): T[] {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
 interface MusicStoreState {
   tracks: Track[];
   currentTrack: Track | null;
@@ -191,14 +201,20 @@ export const useMusicStore = create<MusicStoreState>((set, get) => ({
   setCurrentTrack: (track) => set({ currentTrack: track }),
 
   playTrack: async (track, queueList) => {
-    const effectiveQueue = queueList || get().tracks;
+    const requested = queueList || get().tracks;
+    // Jumping to a song from the queue screen passes the live queue back:
+    // keep its order, and the pre-shuffle order remembered alongside it.
+    const isCurrentQueue = requested === get().queue;
+    // With shuffle on, a newly requested list starts on the tapped song and
+    // plays the rest in random order.
+    const effectiveQueue =
+      get().isShuffle && !isCurrentQueue
+        ? [track, ...shuffled(requested.filter((t) => t.id !== track.id))]
+        : requested;
     set({
       currentTrack: track,
       queue: effectiveQueue,
-      // The queue as requested (e.g. by tapping a song in the Library tab)
-      // is always the canonical, unshuffled order — shuffle only reorders
-      // what's ahead of it from here, in toggleShuffle below.
-      originalQueue: effectiveQueue,
+      originalQueue: isCurrentQueue ? get().originalQueue : requested,
       recentlyPlayed: [track, ...get().recentlyPlayed.filter((t) => t.id !== track.id)].slice(0, 20),
     });
 
@@ -365,13 +381,9 @@ export const useMusicStore = create<MusicStoreState>((set, get) => ({
     }
 
     if (newShuffle) {
-      // Shuffle everything still ahead of the currently playing track
-      // (Fisher-Yates), leaving what's already played untouched.
-      const upcoming = queue.slice(currentIdx + 1);
-      for (let i = upcoming.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [upcoming[i], upcoming[j]] = [upcoming[j], upcoming[i]];
-      }
+      // Shuffle everything still ahead of the currently playing track,
+      // leaving what's already played untouched.
+      const upcoming = shuffled(queue.slice(currentIdx + 1));
       const updatedQueue = [...queue.slice(0, currentIdx + 1), ...upcoming];
       set({ queue: updatedQueue });
       persistQueue(updatedQueue);

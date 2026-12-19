@@ -33,6 +33,30 @@ describe('useMusicStore — queue & playback', () => {
     expect(state.recentlyPlayed[0].id).toBe('a');
   });
 
+  it('playTrack keeps shuffling a new list while shuffle is on', async () => {
+    const list = ['a', 'b', 'c', 'd'].map((id) => makeTrack({ id }));
+    const random = jest.spyOn(Math, 'random').mockReturnValue(0);
+    useMusicStore.setState({ isShuffle: true });
+
+    await useMusicStore.getState().playTrack(list[1], list);
+    random.mockRestore();
+
+    const { queue, originalQueue } = useMusicStore.getState();
+    expect(queue.map((t) => t.id)).toEqual(['b', 'c', 'd', 'a']);
+    expect(originalQueue).toBe(list);
+  });
+
+  it('playTrack does not reshuffle when jumping within the current queue', async () => {
+    const list = ['a', 'b', 'c'].map((id) => makeTrack({ id }));
+    const queue = [list[2], list[0], list[1]];
+    useMusicStore.setState({ isShuffle: true, queue, originalQueue: list });
+
+    await useMusicStore.getState().playTrack(list[0], queue);
+
+    expect(useMusicStore.getState().queue).toBe(queue);
+    expect(useMusicStore.getState().originalQueue).toBe(list);
+  });
+
   it('playTrack de-duplicates history instead of listing the same track twice', async () => {
     const a = makeTrack({ id: 'a' });
     const b = makeTrack({ id: 'b' });
