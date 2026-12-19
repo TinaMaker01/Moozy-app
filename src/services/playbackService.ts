@@ -25,7 +25,7 @@ export default async function playbackService() {
   TrackPlayer.addEventListener(Event.PlaybackActiveTrackChanged, async (event) => {
     if (event.track) {
       const trackId = event.track.id;
-      const { tracks, currentTrack, setCurrentTrack } = useMusicStore.getState();
+      const { tracks, currentTrack, setCurrentTrack, recordPlayed } = useMusicStore.getState();
       const matched = tracks.find((t) => t.id === trackId);
       const newTrack: Track = matched || {
         id: event.track.id,
@@ -36,6 +36,13 @@ export default async function playbackService() {
         duration: event.track.duration,
         isLocal: true,
       };
+
+      // Only real transitions (auto-advance, next/previous) count: without a
+      // previous track this is a queue being loaded, which announces its
+      // first item before jumping to the requested one.
+      if (event.lastTrack) {
+        recordPlayed(newTrack);
+      }
 
       if (!currentTrack || currentTrack.id !== newTrack.id) {
         setCurrentTrack(newTrack);

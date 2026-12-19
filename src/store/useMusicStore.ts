@@ -57,6 +57,7 @@ interface MusicStoreState {
   setTracks: (tracks: Track[]) => void;
   removeTracksInFolder: (folder: string) => void;
   clearHistory: () => void;
+  recordPlayed: (track: Track) => void;
   setCurrentTrack: (track: Track | null) => void;
   playTrack: (track: Track, queueList?: Track[]) => Promise<void>;
   playNextTrack: (track: Track) => void;
@@ -196,6 +197,16 @@ export const useMusicStore = create<MusicStoreState>((set, get) => ({
   clearHistory: () => {
     set({ recentlyPlayed: [] });
     AsyncStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify([])).catch(console.warn);
+  },
+
+  recordPlayed: (track) => {
+    const { recentlyPlayed } = get();
+    if (recentlyPlayed[0]?.id === track.id) {
+      return;
+    }
+    const updated = [track, ...recentlyPlayed.filter((t) => t.id !== track.id)].slice(0, 20);
+    set({ recentlyPlayed: updated });
+    AsyncStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(updated)).catch(console.warn);
   },
 
   setCurrentTrack: (track) => set({ currentTrack: track }),

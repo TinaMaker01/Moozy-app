@@ -1,6 +1,7 @@
 import TrackPlayer, { Event } from 'react-native-track-player';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import playbackService from '../../src/services/playbackService';
+import { useMusicStore } from '../../src/store/useMusicStore';
 
 describe('playbackService', () => {
   const eventListeners: Record<string, (event?: any) => Promise<void> | void> = {};
@@ -75,6 +76,18 @@ describe('playbackService', () => {
 
     await eventListeners[Event.PlaybackError]({ message: 'Corrupt file' });
     expect(TrackPlayer.skipToNext).toHaveBeenCalled();
+  });
+
+  it('records automatically chained tracks in the history, not queue loading', async () => {
+    useMusicStore.setState({ tracks: [], recentlyPlayed: [], currentTrack: null });
+    await playbackService();
+    const onChange = eventListeners[Event.PlaybackActiveTrackChanged];
+
+    await onChange({ track: { id: 'a', url: 'file:///a.mp3' } });
+    expect(useMusicStore.getState().recentlyPlayed).toEqual([]);
+
+    await onChange({ track: { id: 'b', url: 'file:///b.mp3' }, lastTrack: { id: 'a' } });
+    expect(useMusicStore.getState().recentlyPlayed.map((t) => t.id)).toEqual(['b']);
   });
 
   it('persists position on PlaybackProgressUpdated', async () => {
