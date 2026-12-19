@@ -21,9 +21,11 @@ interface Props {
  */
 export const TrackArtwork: React.FC<Props> = ({ uri, style, iconSize = 24 }) => {
   const { colors } = useTheme();
-  const [failed, setFailed] = useState(false);
+  // Remember which cover failed, not just that one did: the player keeps this
+  // component mounted while tracks change.
+  const [failedUri, setFailedUri] = useState<string>();
 
-  if (!uri || failed) {
+  if (!uri || failedUri === uri) {
     return (
       <View
         style={[
@@ -37,7 +39,7 @@ export const TrackArtwork: React.FC<Props> = ({ uri, style, iconSize = 24 }) => 
     );
   }
 
-  return <Image source={{ uri }} style={style} onError={() => setFailed(true)} />;
+  return <Image source={{ uri }} style={style} onError={() => setFailedUri(uri)} />;
 };
 
 const styles = StyleSheet.create({
